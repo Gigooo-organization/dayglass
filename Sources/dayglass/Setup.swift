@@ -11,6 +11,7 @@ final class SetupCoordinator {
     private let dataRoot: URL
     private let home: URL
     private let fileManager = FileManager.default
+    private var signedWith: String?
 
     init(dataRoot: URL, home: URL? = nil) {
         self.dataRoot = dataRoot
@@ -169,6 +170,7 @@ final class SetupCoordinator {
             if fileManager.fileExists(atPath: binary.path) { try fileManager.removeItem(at: binary) }
             try fileManager.copyItem(at: current, to: binary)
         }
+        signedWith = signInstalledBinary(binary)
         for plist in plists {
             let url = launchAgents.appendingPathComponent("\(plist.label).plist")
             try plist.contents.write(to: url, atomically: true, encoding: .utf8)
@@ -177,6 +179,68 @@ final class SetupCoordinator {
     }
 
     private var launchdDomain: String { "gui/\(getuid())" }
+
+    /// Keychain identity used to sign the installed binary. `DAYGLASS_SIGN_IDENTITY=""` keeps ad hoc signing.
+    private var signingIdentity: String {
+        ProcessInfo.processInfo.environment["DAYGLASS_SIGN_IDENTITY"] ?? "dayglass-selfsigned"
+    }
+
+    /// Accessibility approval is tied to the signature's designated requirement. Ad hoc signing
+    /// makes that the binary's hash, so every update drops the approval. Signing with the same
+    /// certificate makes it "identifier dayglass + this certificate", which survives updates.
+    /// The certificate does not need to be trusted for that, so setup creates one locally.
+    /// Any failure falls back to the ad hoc copy instead of aborting setup.
+    private func signInstalledBinary(_ binary: URL) -> String? {
+        let identity = signingIdentity
+        guard !identity.isEmpty else { return nil }
+        do {
+            if !(try hasSigningIdentity(identity)) {
+                try createSigningIdentity(identity)
+                print("Created code signing certificate \(identity) in your login keychain.")
+            }
+            print("Signing ~/.local/libexec/dayglass with \(identity). If Keychain asks to let codesign use it, choose Always Allow.")
+            _ = try CommandRunner.data(["codesign", "--force", "--sign", identity, "--identifier", "dayglass", binary.path])
+            return identity
+        } catch {
+            print("Signing skipped (\(error)); the binary stays ad hoc signed.")
+            return nil
+        }
+    }
+
+    private func hasSigningIdentity(_ identity: String) throws -> Bool {
+        // Without -v: the self-signed certificate is untrusted, which codesign and TCC accept.
+        let output = try CommandRunner.data(["security", "find-identity", "-p", "codesigning"])
+        return String(decoding: output, as: UTF8.self).contains("\"\(identity)\"")
+    }
+
+    private func createSigningIdentity(_ identity: String) throws {
+        let directory = fileManager.temporaryDirectory.appendingPathComponent("dayglass-cert-\(UUID().uuidString)")
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? fileManager.removeItem(at: directory) }
+        let config = directory.appendingPathComponent("req.cnf")
+        let key = directory.appendingPathComponent("key.pem")
+        let certificate = directory.appendingPathComponent("cert.pem")
+        let bundle = directory.appendingPathComponent("identity.p12")
+        let password = UUID().uuidString
+        try """
+        [req]
+        distinguished_name = dn
+        x509_extensions = ext
+        prompt = no
+        [dn]
+        CN = \(identity)
+        [ext]
+        keyUsage = critical, digitalSignature
+        extendedKeyUsage = critical, codeSigning
+        basicConstraints = critical, CA:false
+        """.write(to: config, atomically: true, encoding: .utf8)
+        // /usr/bin/openssl (LibreSSL) ships with macOS and writes a PKCS#12 that `security import` reads.
+        _ = try CommandRunner.data(["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650",
+                                    "-config", config.path, "-keyout", key.path, "-out", certificate.path])
+        _ = try CommandRunner.data(["/usr/bin/openssl", "pkcs12", "-export", "-inkey", key.path, "-in", certificate.path,
+                                    "-name", identity, "-out", bundle.path, "-passout", "pass:\(password)"])
+        _ = try CommandRunner.data(["security", "import", bundle.path, "-P", password, "-T", "/usr/bin/codesign"])
+    }
 
     private func bootout(label: String) {
         // Fails when the agent was never loaded; that is the normal first run.
@@ -227,6 +291,11 @@ final class SetupCoordinator {
     }
 
     private func printSigningInstructions() {
+        if let signedWith {
+            print("Accessibility: grant access to ~/.local/libexec/dayglass in System Settings once (drag it in from Finder: open -R ~/.local/libexec/dayglass).")
+            print("Signed with \(signedWith); the approval survives updates as long as this certificate stays in your keychain.")
+            return
+        }
         print("Accessibility: grant access to ~/.local/libexec/dayglass in System Settings.")
         print("Updates replace that fixed path; re-approve Accessibility after a binary update unless you self-sign consistently.")
         print("Optional: create a Keychain Code Signing identity named dayglass-selfsigned and codesign --force --sign it ~/.local/libexec/dayglass.")
