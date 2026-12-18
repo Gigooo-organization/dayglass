@@ -54,6 +54,10 @@ import Testing
         let unassigned = try #require(markdown.range(of: "| 未割当 |"))
         #expect(stcm.lowerBound < wecs.lowerBound && wecs.lowerBound < unassigned.lowerBound)
         #expect(!markdown.contains("⚠️"))
+        // AI time is not a subset of the rounded hours (parallel sessions count separately),
+        // so the header must not say "of which".
+        #expect(markdown.contains("| 案件 | 時間 | AI稼働 |"))
+        #expect(!markdown.contains("うちAI"))
     }
 
     @Test func warnsInsteadOfSilentlyReportingZeroHours() throws {
