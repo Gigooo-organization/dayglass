@@ -131,10 +131,11 @@ public enum ReportRenderer {
         guard let first = days.first, let last = days.last else {
             return output + "記録された作業時間はありません。\n"
         }
-        output += "## 作業時間（\(first)〜\(last)）\n\n| 案件 | 時間 | うちAI |\n| --- | ---: | ---: |\n"
+        output += "## 作業時間（\(first)〜\(last)）\n\n| 案件 | 時間 | AI稼働 |\n| --- | ---: | ---: |\n"
         let totals = projectTotals(result)
         output += totals.map { "| \($0.project ?? "未割当") | \(hours($0.seconds)) | \(hours($0.aiSeconds)) |" }.joined(separator: "\n")
         output += "\n| 合計 | \(hours(totals.reduce(0) { $0 + $1.seconds })) | \(hours(totals.reduce(0) { $0 + $1.aiSeconds })) |\n"
+        output += "\nAI稼働は AI が動いていた時間です。並行したセッションは別々に数えるため、作業時間を上回ることがあります。\n"
 
         var byCategory: [String: Int] = [:]
         for row in result.time { byCategory[row.category, default: 0] += row.seconds }

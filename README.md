@@ -34,9 +34,11 @@ Homebrew の仕様上、非公式 tap の利用には明示的な信頼設定が
 
 `dayglass setup` コマンドを実行すると、既存の設定ファイルを保持しながら Claude Code / Codex 向けの hooks および OTel 設定を自動で追記し、端末固有の source ID、`projects.toml`（プロジェクト定義）、skill、launchd 向け plist ファイルを一括生成します。さらに、実行中のバイナリを `~/.local/libexec/dayglass` へ複製した上で、`launchctl bootstrap` により daemon / serve / sync / reap の各エージェントを起動します（reap は 1 日 1 回、90 日を過ぎた観測ログを削除します）（更新時は先に `bootout` するため、再実行するだけで新しいバイナリに入れ替わります）。launchd は最小限の PATH しか渡さないため、setup 実行時の PATH を plist に記録し、Homebrew や Nix 配下の `gh` を `sync` から参照できるようにします。なお、既存の設定ファイルが破損している場合は、意図しない上書きを防ぐため処理を安全に中断します。
 
-フォアグラウンドアプリの監視（daemon）を利用するには、macOS の「システム設定 > プライバシーとセキュリティ > アクセシビリティ」で `~/.local/libexec/dayglass` の実行許可が必要です。現在の配布ビルドはアドホック署名のため、バイナリ更新後に再許可が必要になる場合があります。同じバイナリでの `setup` 再実行が、毎回再許可を必要とするわけではありません。
+フォアグラウンドアプリの監視（daemon）を利用するには、macOS の「システム設定 > プライバシーとセキュリティ > アクセシビリティ」で `~/.local/libexec/dayglass` の実行許可が必要です。Finder からドラッグして追加すると、別の場所の `dayglass` と取り違えずに済みます（`open -R ~/.local/libexec/dayglass` で表示できます）。
 
-更新をまたいで同じアプリとして識別されるには、固定パスに加えて継続した署名が必要です。個人用には自己署名のコード署名証明書を使う方法もありますが、証明書と秘密鍵を保持し、更新のたびに同じ証明書で署名してください。同名の証明書を作り直しても同じ署名にはなりません。`setup` は署名を自動で行わないため、実施する場合は `setup` 後の固定パスのバイナリに署名します。署名方式を切り替えた直後は再許可が必要になる場合があります。アドホック署名の識別情報については [Apple TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) を参照してください。
+`setup` は、固定パスにコピーしたバイナリを、ログインキーチェーンのコード署名証明書 `dayglass-selfsigned` で署名します。証明書が無ければ `/usr/bin/openssl` で作成して取り込みます。アクセシビリティの許可は署名の designated requirement に結び付くため、アドホック署名ではバイナリのハッシュが変わる更新のたびに許可が外れます。同じ証明書で署名すると要件が「identifier dayglass ＋ この証明書」になり、更新しても許可が残ります。証明書は信頼済みである必要はありません。初回（と、証明書を作り直したとき）だけ許可が必要です。キーチェーンが codesign による鍵の利用を確認してきたら「常に許可」を選んでください。
+
+署名に失敗した場合はアドホック署名のまま続行します。署名しない場合は `DAYGLASS_SIGN_IDENTITY= dayglass setup` のように空を指定し、別の証明書を使う場合はその名前を指定します。同名の証明書を作り直しても同じ署名にはならないため、証明書を削除すると次回の `setup` 後に再許可が必要になります。アドホック署名の識別情報については [Apple TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) を参照してください。
 
 権限確認ではダイアログを表示しません。未許可の場合は監視を開始せず、launch agent が再試行します。許可済みなのに監視が始まらない場合は、アクセシビリティ設定の古い `dayglass` を削除し、現在の `~/.local/libexec/dayglass` を追加して有効にしてください。
 
