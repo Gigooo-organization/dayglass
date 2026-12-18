@@ -382,6 +382,16 @@ description: Review and freeze a dayglass work report.
 
 Never invent candidates, treat a gap as a meeting, or send raw logs. Only the user's explicit answer may add a project or category, and only the user edits `projects.toml`.
 
+## Weekly report
+
+For a weekly report (週報) the user pastes into a team channel:
+
+1. Run `dayglass report --days 7 --format md --table summary`.
+2. If stderr has `warning: no foreground records` or the output starts with ⚠️, stop and do not draft. Tell the user the listed days were not recorded and how to fix it: System Settings › Privacy & Security › Accessibility, remove every old `dayglass` entry, drag `~/.local/libexec/dayglass` in from Finder (`open -R ~/.local/libexec/dayglass` shows it), and turn it on. The missing days cannot be recovered.
+3. If 未割当 is a large share, offer the Recent days questions below and `dayglass report --suggest-rules --days 7` first, then re-run step 1.
+4. Under the tables, draft one to three lines per project from `dayglass evidence --day YYYY-MM-DD` for the days in range. Follow the drafting rules in step 8 above; never change the hours in the tables.
+5. Give the user the tables unchanged plus the lines as one Markdown block to paste. Do not freeze.
+
 ## Recent days
 
 A session can cover just the trailing days and then stop:

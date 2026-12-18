@@ -125,6 +125,11 @@ func report(_ options: CLIOptions) throws {
         context = try loadContext(month: month)
     }
     let result = context.result
+    let gaps = RecordingGap.days(in: context.input, calendar: context.configuration.calendar)
+    if !gaps.isEmpty {
+        // stderr keeps --format json pipeable; the skill reads it and stops before drafting.
+        fputs("dayglass: warning: no foreground records on \(gaps.count) active day(s): \(gaps.joined(separator: ", ")). Re-grant Accessibility to ~/.local/libexec/dayglass.\n", stderr)
+    }
     if options.has("suggest-rules") {
         print(RuleSuggester(input: context.input, result: result, configuration: context.configuration, notes: context.notes).jsonLines(), terminator: "")
     } else if options.has("questions") {
@@ -136,7 +141,7 @@ func report(_ options: CLIOptions) throws {
     } else {
         let format = options.value("format").flatMap { ReportFormat(rawValue: $0) } ?? .json
         let table = options.value("table").flatMap { ReportTable(rawValue: $0) } ?? .time
-        print(try ReportRenderer.render(result, format: format, table: table, noTitles: options.has("no-titles")), terminator: "")
+        print(try ReportRenderer.render(result, format: format, table: table, noTitles: options.has("no-titles"), recordingGaps: gaps), terminator: "")
     }
     if options.has("freeze") {
         let path = try freeze(result: result, month: month)

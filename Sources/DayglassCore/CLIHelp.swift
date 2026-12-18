@@ -35,7 +35,9 @@ public enum CLIHelp {
             Options:
               --month YYYY-MM   Month to report (default: current month)
               --format FORMAT   csv, json, md, or otlp-metrics (default: json)
-              --table TABLE     time, ai, or output (default: time)
+              --table TABLE     time, ai, output, or summary (default: time).
+                                summary totals hours per project and category
+                                for a weekly report (md or csv)
               --questions       Print unresolved time ranges as JSON
               --suggest-rules   Print JSON Lines candidates for repeated unassigned terms
               --days N          Limit the report to the last N local days, including today
